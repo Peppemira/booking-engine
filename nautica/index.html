@@ -126,7 +126,7 @@ kbd { font-family: var(--display); font-size: 11px; border: 1px solid var(--line
       <h1 id="h1">Esame orale · Tutor vocale</h1>
       <p class="lead">La commissaria ti fa la domanda, ascolta la tua risposta dal microfono e ti corregge a voce. Poi la prossima. Tutto senza toccare nulla.</p>
     </div>
-    <div class="stats"><span><b id="stDone">0</b> risposte</span><span>media <b id="stAvg">–</b></span><span><b id="stRedo">0</b> da ripassare</span><span id="ver" title="versione della pagina">v16</span></div>
+    <div class="stats"><span><b id="stDone">0</b> risposte</span><span>media <b id="stAvg">–</b></span><span><b id="stRedo">0</b> da ripassare</span><span id="ver" title="versione della pagina">v17</span></div>
   </div>
 
   <div class="warn" id="ttsWarn" hidden></div>
@@ -240,6 +240,8 @@ const EXAMS = {
   },
 };
 const STUDENT = !!window.STUDENT_MODE;
+window.PROXY_URL = window.PROXY_URL || "https://eehknggakxgnztpddaoj.supabase.co/functions/v1/tutor-proxy"; // school service: used when no personal key is set
+function effKey() { const k = $("apikey").value.trim(); return (k && k !== "proxy") ? k : (window.PROXY_URL ? "proxy" : ""); }
 const EXAM_ID = (() => { if (window.LOCK_EXAM && EXAMS[window.LOCK_EXAM]) return window.LOCK_EXAM; const u = new URLSearchParams(location.search).get("esame"); if (u && EXAMS[u]) return u; try { const v = JSON.parse(localStorage.getItem("exam") || "null"); if (v && EXAMS[v]) return v; } catch (e) {} return "mediatore"; })();
 const EXAM = EXAMS[EXAM_ID];
 const PARTS = EXAM.parts;
@@ -288,7 +290,7 @@ $("onlyRedo").addEventListener("change", () => asked.clear());
 $("manualEnd").checked = store.get("manualEnd", false);
 $("manualEnd").addEventListener("change", e => store.set("manualEnd", e.target.checked));
 $("btnShowKey").addEventListener("click", () => { const i = $("apikey"); i.type = i.type === "password" ? "text" : "password"; $("btnShowKey").textContent = i.type === "password" ? "Mostra" : "Nascondi"; });
-if (!$("apikey").value && !STUDENT) $("settings").open = true;
+if (!$("apikey").value && !STUDENT && !window.PROXY_URL) $("settings").open = true;
 if (STUDENT) {
   $("exams").hidden = true; $("settings").hidden = true;
   if (!$("apikey").value) { $("btnAsk").hidden = true; $("teacher").hidden = true; }
@@ -523,7 +525,7 @@ async function evaluate(answer, dunno) {
     $("evalMode").textContent = "risposta non data";
   } else {
     setState("thinking", "La commissaria sta valutando");
-    const key = $("apikey").value.trim();
+    const key = effKey();
     if (key) {
       try { res = await askClaude(key, current, answer); $("evalMode").textContent = "valutata da Claude"; }
       catch (e) { $("verr").hidden = false; $("verr").textContent = e.message || String(e); res = localEvaluate(current, answer); $("evalMode").textContent = "correzione semplificata"; }
@@ -576,7 +578,7 @@ async function askTeacher(question, returnTo) {
   if (!current) { setState("idle", "Prima inizia l'esame: l'insegnante risponde sulla domanda in corso."); return; }
   stopListening(); phase = "teacher";
   addDialog("tu", question === (typeof HOW_TEXT !== "undefined" ? HOW_TEXT : null) ? "Come si risponde a questa domanda all'esame?" : question);
-  const key = $("apikey").value.trim();
+  const key = effKey();
   if (!key) {
     const msg = "Per dialogare con l'insegnante serve la chiave API nelle impostazioni. Intanto le rileggo la risposta modello. " + current.a;
     addDialog("insegnante", msg); await speak(msg);
@@ -726,7 +728,7 @@ $("btnAskSend").addEventListener("click", () => { const q = $("askText").value.t
 $("askText").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("btnAskSend").click(); } });
 $("btnTestVoice").addEventListener("click", async () => { ttsFailures = 0; $("ttsWarn").hidden = true; await speak("Buongiorno, sono la commissaria. Mi sente bene? Se sì, possiamo cominciare l'esame."); if (!tts.start) ttsWarning(); setState("idle", running ? "Esame in corso" : "In attesa"); });
 $("btnTestKey").addEventListener("click", async () => {
-  const key = $("apikey").value.trim(); const out = $("keyTest"); out.hidden = false; store.set("anthropic_key", key);
+  const key = effKey(); const out = $("keyTest"); out.hidden = false; store.set("anthropic_key", $("apikey").value.trim());
   if (!key) { out.textContent = "Nessuna chiave inserita."; return; }
   out.textContent = "Provo la chiave con il modello " + $("model").value + "…";
   try { const t = await callClaude(key, "Rispondi in italiano con una sola parola.", "Di' solo: pronta", 2000); out.textContent = "Chiave OK: Claude risponde «" + t.slice(0, 40) + "». La correzione e l'insegnante useranno Claude."; }
